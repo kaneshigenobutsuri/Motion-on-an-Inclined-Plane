@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>物理実験シミュレーター（完成版）</title>
+    <style>
+        body { 
+            font-family: "Helvetica Neue", Arial, sans-serif; 
+            padding: 20px; background: #f4f7f6; color: #333; margin: 0; overflow-x: hidden;
+        }
+        .header-controls {
+            display: flex; justify-content: center; align-items: center; gap: 12px;
+            margin-bottom: 15px; background: white; padding: 15px; border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05); flex-wrap: wrap;
+        }
+        .btn {
+            height: 42px; padding: 0 15px; font-size: 13px; font-weight: bold;
+            border: none; border-radius: 6px; cursor: pointer; transition: all 0.2s;
+            text-align: center; background-color: #bdc3c7; color: #7f8c8d;
+            box-shadow: 0 2px 0 #95a5a6; display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0; user-select: none; box-sizing: border-box;
+        }
+        .btn-start { width: 120px; background-color: #2ecc71; color: white; box-shadow: 0 2px 0 #27ae60; }
+        .btn-reset { width: 100px; background-color: #e74c3c; color: white; box-shadow: 0 2px 0 #c0392b; }
+        .btn-vector, .btn-strobe, .btn-graph { width: 145px; }
+        
+        .btn.active { color: white !important; box-shadow: inset 0 2px 4px rgba(0,0,0,0.3); transform: translateY(1px); }
+        .btn-vector.active { background-color: #2980b9; }
+        .btn-strobe.active { background-color: #d35400; }
+        .btn-graph.active { background-color: #8e44ad; }
+        
+        .input-group { display: flex; flex-direction: column; min-width: 140px; }
+        .input-group label { font-size: 10px; color: #666; margin-bottom: 2px; }
+        .val-disp { font-family: 'Courier New', Courier, monospace; font-size: 13px; font-weight: bold; display: inline-block; width: 55px; text-align: left; margin-left: 5px; }
+        input[type="range"] { width: 75px; vertical-align: middle; cursor: pointer; }
+
+        .experiment-row { display: flex; gap: 15px; margin-bottom: 20px; height: 320px; }
+        .panel { background: white; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); padding: 10px; box-sizing: border-box; display: flex; flex-direction: column; }
+        .panel-sim { flex: 2; border-top: 5px solid #ccc; }
+        .panel-graph { flex: 1; border-top: 5px solid #ccc; min-width: 0; }
+        .panel-graph.hidden { display: none !important; }
+        .row-a .panel-sim, .row-a .panel-graph { border-top-color: #3498db; }
+        .row-b .panel-sim, .row-b .panel-graph { border-top-color: #e74c3c; }
+        
+        .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; height: 45px; }
+        .status-block { width: 95px; font-family: 'Courier New', Courier, monospace; font-size: 12px; color: #444; line-height: 1.3; background: #eee; padding: 4px; border-radius: 4px;}
+        .canvas-container { flex-grow: 1; position: relative; width: 100%; height: 100%; overflow: hidden; background: #fafafa; border-radius: 4px; border: 1px solid #eee; }
+        canvas { position: absolute; top: 0; left: 0; display: block; width: 100%; height: 100%; }
+    </style>
+</head>
+<body>
+
+    <div class="header-controls">
+        <button class="btn btn-start" onclick="toggleRun()" id="startBtn">スタート</button>
+        <button class="btn btn-reset" onclick="fullReset()">リセット</button>
+
+        <button class="btn btn-vector" id="vectorBtn" onclick="toggleOption('showVectors')">○ ベクトル: OFF</button>
+        <button class="btn btn-strobe" id="strobeBtn" onclick="toggleOption('showStrobe')">○ ストロボ: OFF</button>
+        
+        <div class="input-group">
+            <label>ストロボ間隔(s)</label>
+            <div><input type="range" id="strobeInterval" value="0.50" min="0.10" max="1.00" step="0.05"><span class="val-disp" id="val-strobe">0.50</span></div>
+        </div>
+        
+        <button class="btn btn-graph active" id="toggleXBtn" onclick="toggleGraph('showXGraphs', 'toggleXBtn', 'X', 'x-tグラフ')">● x-tグラフ: ON</button>
+        <button class="btn btn-graph active" id="toggleVBtn" onclick="toggleGraph('showVGraphs', 'toggleVBtn', 'V', 'v-tグラフ')">● v-tグラフ: ON</button>
+    </div>
+
+    <div class="experiment-row row-a">
+        <div class="panel panel-sim">
+            <div class="panel-header">
+                <span style="color:#3498db; font-weight:bold; width: 50px;">実験A</span>
+                <div class="input-group"><label>角度(°)</label><div><input type="range" id="angleA" class="param-input" value="15" min="1" max="90"><span class="val-disp" id="val-angleA">15.0</span></div></div>
+                <div class="input-group"><label>質量(kg)</label><div><input type="range" id="massA" class="param-input" value="1.0" min="0.5" max="3.0" step="0.1"><span class="val-disp" id="val-massA">1.00</span></div></div>
+                <div class="status-block" id="statusA">v: 0.00<br>x: 0.00</div>
+            </div>
+            <div class="canvas-container"><canvas id="canvasSimA"></canvas></div>
+        </div>
+        <div class="panel panel-graph x-graph-panel"><div class="canvas-container"><canvas id="graphXA"></canvas></div></div>
+        <div class="panel panel-graph v-graph-panel"><div class="canvas-container"><canvas id="graphVA"></canvas></div></div>
+    </div>
+
+    <div class="experiment-row row-b">
+        <div class="panel panel-sim">
+            <div class="panel-header">
+                <span style="color:#e74c3c; font-weight:bold; width: 50px;">実験B</span>
+                <div class="input-group"><label>角度(°)</label><div><input type="range" id="angleB" class="param-input" value="30" min="1" max="90"><span class="val-disp" id="val-angleB">30.0</span></div></div>
+                <div class="input-group"><label>質量(kg)</label><div><input type="range" id="massB" class="param-input" value="1.0" min="0.5" max="3.0" step="0.1"><span class="val-disp" id="val-massB">1.00</span></div></div>
+                <div class="status-block" id="statusB">v: 0.00<br>x: 0.00</div>
+            </div>
+            <div class="canvas-container"><canvas id="canvasSimB"></canvas></div>
+        </div>
+        <div class="panel panel-graph x-graph-panel"><div class="canvas-container"><canvas id="graphXB"></canvas></div></div>
+        <div class="panel panel-graph v-graph-panel"><div class="canvas-container"><canvas id="graphVB"></canvas></div></div>
+    </div>
+
+<script>
+    let globalState = { showVectors: false, showStrobe: false, showXGraphs: true, showVGraphs: true };
+    let isRunning = false, time = 0, timerID = null;
+    let cachedHistoryA = null; 
+
+    const G_CONST = 60.0, TRACK_LIMIT = 312.5; 
+    let simMaxTime = 5.0, simMaxV = 100;
+
+    class Experiment {
+        constructor(id, hue) {
+            this.id = id; this.hue = hue;
+            this.simCanvas = document.getElementById(`canvasSim${id}`);
+            this.graphXCanvas = document.getElementById(`graphX${id}`);
+            this.graphVCanvas = document.getElementById(`graphV${id}`);
+            this.ctxSim = this.simCanvas.getContext('2d');
+            this.ctxGX = this.graphXCanvas.getContext('2d');
+            this.ctxGV = this.graphVCanvas.getContext('2d');
+            this.reset();
+        }
+        refreshParams() {
+            this.angleDeg = parseFloat(document.getElementById(`angle${this.id}`).value);
+            this.mass = parseFloat(document.getElementById(`mass${this.id}`).value);
+            document.getElementById(`val-angle${this.id}`).textContent = this.angleDeg.toFixed(1);
+            document.getElementById(`val-mass${this.id}`).textContent = this.mass.toFixed(2);
+            this.saturation = 100 - (this.mass - 0.5) * (75 / 2.5);
+        }
+        reset() {
+            this.x = 0; this.v = 0; this.history = [{t:0, x:0, v:0}]; 
+            this.refreshParams(); this.updateStatus();
+        }
+        updateStatus() {
+            document.getElementById(`status${this.id}`).innerHTML = `v:${this.v.toFixed(2).padStart(6, ' ')}<br>x:${this.x.toFixed(2).padStart(6, ' ')}`;
+        }
+        update(dt, totalTime) {
+            const theta = this.angleDeg * Math.PI / 180;
+            const a = G_CONST * Math.sin(theta); 
+            this.v += a * dt; this.x += this.v * dt;
+            if (this.x > TRACK_LIMIT) this.x = TRACK_LIMIT;
+            this.history.push({ t: totalTime, x: this.x, v: this.v });
+            this.updateStatus();
+        }
+        draw(scale, otherHistory = null) {
+            this.drawSimulation(scale);
+            this.drawGraph(this.ctxGX, 'x', TRACK_LIMIT, otherHistory, "x-t (距離)"); 
+            this.drawGraph(this.ctxGV, 'v', simMaxV, otherHistory, "v-t (速度)"); 
+        }
+        drawSimulation(scale) {
+            const ctx = this.ctxSim; const {width: w, height: h} = this.simCanvas;
+            if (w < 10 || h < 10) return;
+            ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
+            const theta = this.angleDeg * Math.PI / 180, pad = 50, boxSize = 26;
+            ctx.translate(pad, pad); ctx.save(); ctx.rotate(theta);
+            ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(TRACK_LIMIT * scale + 20, 0);
+            ctx.lineWidth = 4; ctx.strokeStyle = '#555'; ctx.stroke();
+            const drawBox = (posX, alpha = 1.0, isStrobe = false) => {
+                ctx.save();
+                const s = isStrobe ? 15 : this.saturation;
+                ctx.fillStyle = `hsla(${this.hue}, ${s}%, 50%, ${alpha})`;
+                ctx.fillRect(posX * scale, -boxSize, boxSize, boxSize);
+                ctx.fillStyle = `rgba(51, 51, 51, ${alpha})`;
+                ctx.beginPath(); ctx.arc(posX * scale + 6, 0, 5, 0, 7); ctx.arc(posX * scale + boxSize - 6, 0, 5, 0, 7); ctx.fill();
+                ctx.restore();
+            };
+            if (globalState.showStrobe && time > 0) {
+                const interval = parseFloat(document.getElementById('strobeInterval').value);
+                for (let t = interval; t <= time; t += interval) {
+                    const record = this.history.find(r => r.t >= t) || this.history[this.history.length-1];
+                    drawBox(record.x, 0.2, true);
+                }
+            }
+            drawBox(this.x, 1.0);
+            if (globalState.showVectors) {
+                const cx = this.x * scale + (boxSize / 2), cy = -(boxSize / 2);
+                const mg = 60 * this.mass; 
+                if (!isRunning && time === 0) {
+                    this.drawArrow(ctx, cx, cy, mg, Math.PI/2 - theta, '#7f8c8d');
+                    this.drawArrow(ctx, cx, cy, mg * Math.cos(theta), Math.PI/2, '#2ecc71');
+                }
+                this.drawArrow(ctx, cx, cy, mg * Math.sin(theta), 0, '#f39c12');
+            }
+            ctx.restore();
+        }
+        drawArrow(ctx, x, y, len, rad, col) {
+            if (len < 1) return;
+            ctx.save(); ctx.translate(x, y); ctx.rotate(rad);
+            ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(len,0); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(len,0); ctx.lineTo(len-10,-6); ctx.lineTo(len-10,6); ctx.fill(); 
+            ctx.restore();
+        }
+        drawGraph(ctx, key, maxY, otherHistory, title) {
+            const {width: w, height: h} = ctx.canvas;
+            ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0,0,w,h);
+            const pl = 35, pb = 25, gw = w - pl - 10, gh = h - pb - 20;
+            ctx.fillStyle = "#555"; ctx.font = "bold 10px sans-serif"; ctx.fillText(title, 5, 12);
+            ctx.beginPath(); ctx.strokeStyle = '#ddd'; ctx.lineWidth = 1;
+            ctx.moveTo(pl, 15); ctx.lineTo(pl, h-pb); ctx.lineTo(w-5, h-pb); ctx.stroke();
+            const drawPath = (data, col, width, alpha) => {
+                if (!data || data.length < 2) return;
+                ctx.save(); ctx.beginPath(); ctx.strokeStyle = col; ctx.lineWidth = width; ctx.globalAlpha = alpha;
+                data.forEach((p, i) => {
+                    const px = pl + (p.t / simMaxTime) * gw, py = h - pb - (p[key] / maxY) * gh;
+                    if(i===0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                });
+                ctx.stroke(); ctx.restore();
+            };
+            if (otherHistory && otherHistory.length > 1) drawPath(otherHistory, 'rgba(30, 100, 180, 0.6)', 3.0, 1.0);
+            if (this.history.length > 1) drawPath(this.history, `hsla(${this.hue}, ${this.saturation}%, 50%, 1)`, 2.5, 1);
+        }
+    }
+
+    let expA, expB;
+    function preCalculateSimulation() {
+        expA.refreshParams(); expB.refreshParams();
+        const aA = G_CONST * Math.sin(expA.angleDeg * Math.PI / 180), aB = G_CONST * Math.sin(expB.angleDeg * Math.PI / 180);
+        simMaxTime = Math.sqrt(2 * TRACK_LIMIT / Math.max(aA, aB, 0.1)) + 0.5;
+        simMaxV = Math.max(aA, aB) * simMaxTime * 1.1;
+    }
+    function init() {
+        expA = new Experiment('A', 210); expB = new Experiment('B', 0);
+        const obs = new ResizeObserver(() => { resizeAllCanvases(); });
+        document.querySelectorAll('.canvas-container').forEach(c => obs.observe(c));
+        window.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); toggleRun(); } });
+        fullReset();
+    }
+    function loop() {
+        if (!isRunning) return;
+        time += 0.016;
+        if (expA.x >= TRACK_LIMIT || expB.x >= TRACK_LIMIT) { 
+            isRunning = false; 
+            cachedHistoryA = [...expA.history]; 
+        }
+        expA.update(0.016, time); expB.update(0.016, time);
+        drawAll(); updateBtnUI();
+        if (isRunning) timerID = requestAnimationFrame(loop);
+    }
+    function toggleRun() {
+        if (expA.x >= TRACK_LIMIT || expB.x >= TRACK_LIMIT) fullReset();
+        isRunning = !isRunning;
+        if (isRunning) { preCalculateSimulation(); loop(); }
+        updateBtnUI();
+    }
+    function fullReset() {
+        isRunning = false; time = 0; cachedHistoryA = null; 
+        if (timerID) cancelAnimationFrame(timerID);
+        expA.reset(); expB.reset(); preCalculateSimulation();
+        drawAll(); resizeAllCanvases(); updateBtnUI();
+    }
+    function resizeAllCanvases() {
+        requestAnimationFrame(() => {
+            document.querySelectorAll('canvas').forEach(c => {
+                const container = c.parentElement;
+                if(container && container.clientWidth > 0) {
+                    c.width = container.clientWidth; c.height = container.clientHeight;
+                }
+            });
+            drawAll();
+        });
+    }
+    function drawAll() {
+        const theta = Math.max(expA.angleDeg, expB.angleDeg) * Math.PI / 180;
+        const s = Math.min((expA.simCanvas.width - 100) / (TRACK_LIMIT * Math.cos(theta) || 1), (expA.simCanvas.height - 100) / (TRACK_LIMIT * Math.sin(theta) || 1));
+        expA.draw(s, null); 
+        expB.draw(s, cachedHistoryA || (isRunning ? expA.history : null));
+    }
+    function toggleOption(key) {
+        globalState[key] = !globalState[key];
+        const btnId = (key === 'showVectors' ? 'vectorBtn' : 'strobeBtn');
+        const label = (key === 'showVectors' ? 'ベクトル' : 'ストロボ');
+        const btn = document.getElementById(btnId);
+        btn.classList.toggle('active', globalState[key]);
+        btn.textContent = `${globalState[key] ? '●' : '○'} ${label}: ${globalState[key] ? 'ON' : 'OFF'}`;
+        drawAll();
+    }
+    function toggleGraph(key, btnId, type, label) {
+        globalState[key] = !globalState[key];
+        document.querySelectorAll(type === 'X' ? '.x-graph-panel' : '.v-graph-panel').forEach(p => p.classList.toggle('hidden', !globalState[key]));
+        const btn = document.getElementById(btnId);
+        btn.classList.toggle('active', globalState[key]);
+        btn.textContent = `${globalState[key] ? '●' : '○'} ${label}: ${globalState[key] ? 'ON' : 'OFF'}`;
+        resizeAllCanvases();
+    }
+    function updateBtnUI() {
+        const b = document.getElementById('startBtn');
+        b.textContent = isRunning ? "ストップ" : (expA.x >= TRACK_LIMIT || expB.x >= TRACK_LIMIT ? "リセット" : "スタート");
+        b.style.backgroundColor = isRunning ? "#e67e22" : "#2ecc71";
+    }
+    document.getElementById('strobeInterval').oninput = (e) => {
+        document.getElementById('val-strobe').textContent = parseFloat(e.target.value).toFixed(2);
+        drawAll();
+    };
+    document.querySelectorAll('.param-input').forEach(i => i.oninput = () => { if(!isRunning) { preCalculateSimulation(); drawAll(); } });
+    window.onload = init;
+</script>
+</body>
+</html>
